@@ -7,9 +7,9 @@ mod endpoint;
 mod invitation;
 mod socket;
 
-pub use endpoint::RelayEndpoint;
+pub use endpoint::{DirectAddress, RelayEndpoint, SessionEndpoint};
 pub use invitation::Invitation;
-pub use socket::{Channel, RelaySocket, validate_relay};
+pub use socket::{Channel, DirectListener, RelaySocket, validate_relay};
 
 use proto::Frame;
 use serde::{Deserialize, Serialize};

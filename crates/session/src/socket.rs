@@ -4,22 +4,125 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use proto::relay::Control;
 use snow::{Builder, TransportState};
-use tokio::{net::TcpStream, time::timeout};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    time::timeout,
+};
 use tokio_tungstenite::{
-    Connector, MaybeTlsStream, WebSocketStream, client_async_tls_with_config,
-    tungstenite::{Message, protocol::WebSocketConfig},
+    Connector, MaybeTlsStream, WebSocketStream, accept_hdr_async_with_config,
+    client_async_tls_with_config, client_async_with_config,
+    tungstenite::{
+        Message,
+        handshake::server::{ErrorResponse, Request, Response},
+        http::StatusCode,
+        protocol::WebSocketConfig,
+    },
 };
 use zeroize::Zeroizing;
 
-use crate::{Invitation, Packet, RelayEndpoint};
+use crate::{DirectAddress, Invitation, Packet, RelayEndpoint, SessionEndpoint};
 
 const NOISE: &str = "Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s";
 const HANDSHAKE_LIMIT: usize = 1024;
 const WIRE_LIMIT: usize = 16 * 1024;
 const AUTH_TAG_LEN: usize = 16;
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
+const DIRECT_PATH: &str = "/agentdesk/direct-v1";
 
 type WebSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+fn socket_config() -> WebSocketConfig {
+    WebSocketConfig::default()
+        .max_message_size(Some(WIRE_LIMIT))
+        .max_frame_size(Some(WIRE_LIMIT))
+        .write_buffer_size(0)
+        .max_write_buffer_size(WIRE_LIMIT * 2)
+}
+
+impl SessionEndpoint {
+    pub async fn connect(&self, invite: &Invitation) -> io::Result<Channel> {
+        match self {
+            Self::Relay(relay) => {
+                let mut socket = RelaySocket::client_at(relay, invite).await?;
+                socket.wait_for_peer().await?;
+                socket.authenticate(invite, true).await
+            }
+            Self::Direct(address) => {
+                if !invite.is_remote() {
+                    return Err(io::Error::new(
+                        ErrorKind::InvalidInput,
+                        "direct sessions need an opaque invitation",
+                    ));
+                }
+                let socket = timeout(IO_TIMEOUT, async {
+                    let stream = TcpStream::connect(address.0).await?;
+                    stream.set_nodelay(true)?;
+                    let url = format!("ws://{}{DIRECT_PATH}", address.0);
+                    client_async_with_config(
+                        url,
+                        MaybeTlsStream::Plain(stream),
+                        Some(socket_config()),
+                    )
+                    .await
+                    .map(|(socket, _)| RelaySocket(socket))
+                    .map_err(network)
+                })
+                .await??;
+                socket
+                    .authenticate_in(invite, true, "AgentDesk/direct/1")
+                    .await
+            }
+        }
+    }
+}
+
+pub struct DirectListener(TcpListener);
+
+impl DirectListener {
+    pub async fn bind(address: DirectAddress) -> io::Result<Self> {
+        TcpListener::bind(address.0).await.map(Self)
+    }
+
+    pub fn issue_invitation(&self) -> io::Result<Invitation> {
+        Invitation::issue_opaque()
+    }
+
+    /// Keep the invitation open for the operator until an authenticated peer
+    /// arrives. The host owns the overall deadline and emergency cancellation.
+    pub async fn accept(self, invite: &Invitation) -> io::Result<Channel> {
+        loop {
+            let (stream, _) = self.0.accept().await?;
+            let attempt = timeout(IO_TIMEOUT, async {
+                stream.set_nodelay(true)?;
+                let socket = accept_hdr_async_with_config(
+                    MaybeTlsStream::Plain(stream),
+                    |request: &Request, response: Response| {
+                        if request.uri().path_and_query().map(|value| value.as_str())
+                            == Some(DIRECT_PATH)
+                            && !request.headers().contains_key("origin")
+                        {
+                            Ok(response)
+                        } else {
+                            let mut refusal = ErrorResponse::new(None);
+                            *refusal.status_mut() = StatusCode::FORBIDDEN;
+                            Err(refusal)
+                        }
+                    },
+                    Some(socket_config()),
+                )
+                .await
+                .map_err(network)?;
+                RelaySocket(socket)
+                    .authenticate_in(invite, false, "AgentDesk/direct/1")
+                    .await
+            })
+            .await;
+            if let Ok(Ok(channel)) = attempt {
+                return Ok(channel);
+            }
+        }
+    }
+}
 
 pub fn validate_relay(relay: &str) -> io::Result<()> {
     RelayEndpoint::local(relay).map(|_| ())
@@ -57,15 +160,10 @@ impl RelaySocket {
         url.set_path(path);
         url.set_query(None);
         url.set_fragment(None);
-        let config = WebSocketConfig::default()
-            .max_message_size(Some(WIRE_LIMIT))
-            .max_frame_size(Some(WIRE_LIMIT))
-            .write_buffer_size(0)
-            .max_write_buffer_size(WIRE_LIMIT * 2);
         let socket = timeout(IO_TIMEOUT, async {
             let tcp = TcpStream::connect((relay.socket_host(), port)).await?;
             tcp.set_nodelay(true)?;
-            client_async_tls_with_config(url.as_str(), tcp, Some(config), connector)
+            client_async_tls_with_config(url.as_str(), tcp, Some(socket_config()), connector)
                 .await
                 .map(|(socket, _)| socket)
                 .map_err(network)
@@ -167,10 +265,15 @@ impl RelaySocket {
             .map_err(network)
     }
 
-    pub async fn authenticate(
+    pub async fn authenticate(self, invite: &Invitation, initiator: bool) -> io::Result<Channel> {
+        self.authenticate_in(invite, initiator, "AgentDesk/1").await
+    }
+
+    async fn authenticate_in(
         mut self,
         invite: &Invitation,
         initiator: bool,
+        domain: &str,
     ) -> io::Result<Channel> {
         let build_error = |_| io::Error::other("could not start AgentDesk authentication");
         let auth_error = |_| {
@@ -179,7 +282,7 @@ impl RelaySocket {
                 "invitation authentication failed",
             )
         };
-        let prologue = format!("AgentDesk/1/{}", invite.nameplate());
+        let prologue = format!("{domain}/{}", invite.nameplate());
         let builder = Builder::new(
             NOISE
                 .parse()
@@ -274,6 +377,31 @@ mod tests {
         accept_hdr_async,
         tungstenite::handshake::server::{Request, Response},
     };
+
+    #[tokio::test]
+    async fn direct_listener_requires_the_invitation_and_accepts_a_retry() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = SessionEndpoint::Direct(DirectAddress(listener.local_addr().unwrap()));
+        let listener = DirectListener(listener);
+        let valid = listener.issue_invitation().unwrap();
+        let wrong = listener.issue_invitation().unwrap();
+        let host = async {
+            let mut channel = listener.accept(&valid).await.unwrap();
+            channel.send(&Packet::Accepted).await.unwrap();
+            assert_eq!(channel.receive().await.unwrap(), Packet::Denied);
+        };
+        let client = async {
+            assert!(endpoint.connect(&wrong).await.is_err());
+            let mut channel = endpoint.connect(&valid).await.unwrap();
+            assert_eq!(channel.receive().await.unwrap(), Packet::Accepted);
+            channel.send(&Packet::Denied).await.unwrap();
+        };
+        timeout(Duration::from_secs(12), async {
+            tokio::join!(host, client);
+        })
+        .await
+        .unwrap();
+    }
 
     #[tokio::test]
     async fn remote_websocket_validates_the_tls_chain_and_uses_the_opaque_route() {

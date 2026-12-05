@@ -1,7 +1,38 @@
 use std::io::{self, ErrorKind};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use proto::relay::check_local_relay;
 use url::Url;
+
+#[derive(Clone)]
+pub enum SessionEndpoint {
+    Relay(RelayEndpoint),
+    Direct(DirectAddress),
+}
+
+#[derive(Clone, Copy)]
+pub struct DirectAddress(pub(crate) SocketAddr);
+
+impl DirectAddress {
+    pub fn parse(input: &str) -> io::Result<Self> {
+        let invalid = || {
+            io::Error::new(
+                ErrorKind::InvalidInput,
+                "direct sessions require an explicit unicast IP and port",
+            )
+        };
+        let address: SocketAddr = input.parse().map_err(|_| invalid())?;
+        let ip = address.ip().to_canonical();
+        if ip.is_unspecified()
+            || ip.is_multicast()
+            || ip == IpAddr::V4(Ipv4Addr::BROADCAST)
+            || address.port() == 0
+        {
+            return Err(invalid());
+        }
+        Ok(Self(address))
+    }
+}
 
 #[derive(Clone)]
 pub struct RelayEndpoint {
@@ -80,6 +111,25 @@ mod tests {
                     .to_string()
                     .contains("secret")
             );
+        }
+    }
+
+    #[test]
+    fn direct_endpoint_requires_a_specific_unicast_address() {
+        for valid in ["192.0.2.1:8788", "[2001:db8::1]:8788", "127.0.0.1:8788"] {
+            assert!(DirectAddress::parse(valid).is_ok());
+        }
+        for invalid in [
+            "0.0.0.0:8788",
+            "[::]:8788",
+            "255.255.255.255:8788",
+            "224.0.0.1:8788",
+            "127.0.0.1:0",
+            "[::ffff:0.0.0.0]:8788",
+            "[::ffff:224.0.0.1]:8788",
+            "host.example:8788",
+        ] {
+            assert!(DirectAddress::parse(invalid).is_err(), "{invalid}");
         }
     }
 }

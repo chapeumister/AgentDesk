@@ -33,6 +33,12 @@ O convite inclui um segredo aleatório descartável. O cliente e o host autentic
 
 Para encerrar um convite ou uma sessão em caso de emergência, execute `agentdesk-host.exe --panic` em outro terminal no mesmo desktop Windows. O host fecha a conexão e registra o motivo no log da sessão.
 
+### Conexão direta
+
+Na mesma rede, inicie `agentdesk-host.exe --serve-direct <ip-do-host>:8788 --audit-log <arquivo.jsonl>` no computador assistido. Use o IP específico da interface de rede do host. Configure `agentdesk-client.exe --direct <ip-do-host>:8788` como servidor MCP no outro computador e passe o convite ao `connect`. O operador do host ainda precisa digitar `ACEITAR`. O host encerra a escuta depois de autenticar o convidado, e o diagnóstico trafega cifrado entre os dois programas.
+
+Em redes diferentes, o cliente precisa conseguir alcançar o endereço e a porta do host. O modo direto aceita IPv4 e IPv6 e usa IPs numéricos. Para IPv6, coloque o endereço entre colchetes. O AgentDesk usa apenas o destino informado nesse modo e não altera o firewall ou o roteador.
+
 ### Relay externo
 
 Com um relay do AgentDesk hospedado em um domínio WSS com certificado válido, execute o host com `--serve-remote wss://<domínio> --audit-log <arquivo.jsonl>` e o cliente MCP com `--remote-relay wss://<domínio>`. Os dois lados precisam usar o mesmo relay. O convite remoto usa um identificador aleatório de roteamento separado do segredo de autenticação apresentado ao cliente. O aceite, o encerramento local e o escopo de diagnóstico continuam no host.

@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use agentdesk_session::{Invitation, Packet, RelayEndpoint, RelaySocket};
+use agentdesk_session::{
+    DirectAddress, Invitation, Packet, RelayEndpoint, RelaySocket, SessionEndpoint,
+};
 use chainlog::{ActionLog, verify};
 use proto::{ErrorCode, Frame};
 use serde_json::{Value, json};
@@ -55,17 +57,17 @@ struct Operator {
     host: tokio::task::JoinHandle<io::Result<()>>,
 }
 
-fn start_host(relay: &str, path: &Path) -> Operator {
+fn start_host(endpoint: SessionEndpoint, path: &Path) -> Operator {
     let log = ActionLog::open(path).unwrap();
-    let relay = relay_endpoint(relay);
     let (published, code) = oneshot::channel();
     let (started, prompt) = oneshot::channel();
     let (decision, operator_answers) = oneshot::channel();
     let (revoke, operator_revokes) = oneshot::channel();
     let host = tokio::spawn(async move {
-        host::session::serve_at(
-            &relay,
+        host::session::serve_endpoint(
+            &endpoint,
             log,
+            None,
             |code| {
                 published
                     .send(Zeroizing::new(code.to_owned()))
@@ -80,6 +82,7 @@ fn start_host(relay: &str, path: &Path) -> Operator {
             async {
                 let _ = operator_revokes.await;
             },
+            std::future::pending(),
         )
         .await
     });
@@ -100,14 +103,9 @@ struct Mcp {
 }
 
 impl Mcp {
-    fn start(relay: &str, log: &Path) -> Self {
-        let option = if relay.starts_with("wss://") {
-            "--remote-relay"
-        } else {
-            "--relay"
-        };
+    fn start(option: &str, address: &str, log: &Path) -> Self {
         let mut process = Command::new(env!("CARGO_BIN_EXE_agentdesk-client"))
-            .args(["--viewer", option, relay, "--audit-log"])
+            .args(["--viewer", option, address, "--audit-log"])
             .arg(log)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -209,17 +207,40 @@ fn relay_endpoint(relay: &str) -> RelayEndpoint {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "requires a Wrangler or WSS pilot relay"]
 async fn mcp_diagnostic_is_consented_encrypted_audited_and_revocable() {
-    let files = Files::new();
     let relay = relay_url();
+    let option = if relay.starts_with("wss://") {
+        "--remote-relay"
+    } else {
+        "--relay"
+    };
+    verify_mcp_diagnostic(
+        SessionEndpoint::Relay(relay_endpoint(&relay)),
+        option,
+        &relay,
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mcp_diagnostic_connects_directly_with_consent_and_revocation() {
+    let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = probe.local_addr().unwrap().to_string();
+    drop(probe);
+    let endpoint = SessionEndpoint::Direct(DirectAddress::parse(&address).unwrap());
+    verify_mcp_diagnostic(endpoint, "--direct", &address).await;
+}
+
+async fn verify_mcp_diagnostic(endpoint: SessionEndpoint, option: &str, address: &str) {
+    let files = Files::new();
     let Operator {
         code,
         prompt,
         decision,
         revoke,
         host,
-    } = start_host(&relay, &files.host);
+    } = start_host(endpoint, &files.host);
     let invite = timeout(WAIT, code).await.unwrap().unwrap();
-    let mut client = Mcp::start(&relay, &files.client);
+    let mut client = Mcp::start(option, address, &files.client);
     let viewer_link = client.viewer_link().await;
 
     let setup = client
@@ -331,7 +352,7 @@ async fn host_enforces_operator_refusal_and_a_closed_tool_scope() {
             decision,
             revoke,
             host,
-        } = start_host(&relay, &files.host);
+        } = start_host(SessionEndpoint::Relay(relay_endpoint(&relay)), &files.host);
         let code = timeout(WAIT, code).await.unwrap().unwrap();
         let invite = Invitation::parse(&code).unwrap();
         let mut socket = RelaySocket::client_at(&relay_endpoint(&relay), &invite)

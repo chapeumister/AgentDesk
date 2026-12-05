@@ -1,7 +1,7 @@
 use std::io::{self, ErrorKind};
 use std::sync::Arc;
 
-use agentdesk_session::{Invitation, RelayEndpoint};
+use agentdesk_session::{Invitation, SessionEndpoint};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chainlog::{ActionLog, Seq, digest};
 use proto::ErrorCode;
@@ -21,7 +21,7 @@ use crate::viewer::Feed;
 
 #[derive(Clone)]
 pub struct AgentDesk {
-    relay: Arc<RelayEndpoint>,
+    endpoint: Arc<SessionEndpoint>,
     machines: Arc<Machines>,
     log: Arc<Mutex<ActionLog>>,
     viewer: Option<Feed>,
@@ -59,9 +59,9 @@ enum ProbeDetail {
 
 #[tool_router]
 impl AgentDesk {
-    pub fn new(relay: RelayEndpoint, log: ActionLog) -> Self {
+    pub fn new(endpoint: SessionEndpoint, log: ActionLog) -> Self {
         Self {
-            relay: relay.into(),
+            endpoint: endpoint.into(),
             machines: Arc::default(),
             log: Arc::new(Mutex::new(log)),
             viewer: None,
@@ -104,7 +104,7 @@ impl AgentDesk {
         let result = if self.machines.exists(&label).await {
             failure(ErrorCode::Busy, "machine label is already connected")
         } else {
-            match connect_channel(&self.relay, invite).await {
+            match connect_channel(&self.endpoint, invite).await {
                 Ok(channel) => {
                     let result = CallToolResult::structured(json!({"machine":label}));
                     match self

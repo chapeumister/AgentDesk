@@ -9,7 +9,7 @@ use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use agentdesk_session::{DEFAULT_RELAY, RelayEndpoint};
+use agentdesk_session::{DEFAULT_RELAY, DirectAddress, RelayEndpoint, SessionEndpoint};
 use rmcp::{ServiceExt, transport::stdio};
 
 use service::AgentDesk;
@@ -31,7 +31,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Some(path) => path,
         None => default_log()?,
     };
-    let mut service = AgentDesk::new(config.relay, chainlog::ActionLog::open(&audit_path)?);
+    let mut service = AgentDesk::new(config.endpoint, chainlog::ActionLog::open(&audit_path)?);
     let viewer = if config.viewer {
         let feed = viewer::Feed::default();
         let server = viewer::start(service.machines(), feed.clone()).await?;
@@ -47,7 +47,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 struct Config {
-    relay: RelayEndpoint,
+    endpoint: SessionEndpoint,
     audit_path: Option<PathBuf>,
     viewer: bool,
 }
@@ -55,13 +55,13 @@ struct Config {
 impl Config {
     fn parse(args: impl Iterator<Item = OsString>) -> io::Result<Self> {
         let mut args = args;
-        let mut relay = None;
+        let mut endpoint = None;
         let mut audit_path = None;
         let mut viewer = false;
         let usage = || {
             io::Error::new(
                 ErrorKind::InvalidInput,
-                "usage: agentdesk-client [--relay <local-url> | --remote-relay <wss-url>] [--audit-log <path>] [--viewer]",
+                "usage: agentdesk-client [--relay <local-url> | --remote-relay <wss-url> | --direct <ip:port>] [--audit-log <path>] [--viewer]",
             )
         };
         while let Some(argument) = args.next() {
@@ -74,11 +74,20 @@ impl Config {
             }
             let value = args.next().ok_or_else(usage)?;
             match argument.to_str() {
-                Some("--relay") if relay.is_none() => {
-                    relay = Some(RelayEndpoint::local(value.to_str().ok_or_else(usage)?)?)
+                Some("--relay") if endpoint.is_none() => {
+                    endpoint = Some(SessionEndpoint::Relay(RelayEndpoint::local(
+                        value.to_str().ok_or_else(usage)?,
+                    )?))
                 }
-                Some("--remote-relay") if relay.is_none() => {
-                    relay = Some(RelayEndpoint::remote(value.to_str().ok_or_else(usage)?)?)
+                Some("--remote-relay") if endpoint.is_none() => {
+                    endpoint = Some(SessionEndpoint::Relay(RelayEndpoint::remote(
+                        value.to_str().ok_or_else(usage)?,
+                    )?))
+                }
+                Some("--direct") if endpoint.is_none() => {
+                    endpoint = Some(SessionEndpoint::Direct(DirectAddress::parse(
+                        value.to_str().ok_or_else(usage)?,
+                    )?))
                 }
                 Some("--audit-log") if audit_path.is_none() => {
                     audit_path = Some(PathBuf::from(value))
@@ -87,9 +96,9 @@ impl Config {
             }
         }
         Ok(Self {
-            relay: match relay {
-                Some(relay) => relay,
-                None => RelayEndpoint::local(DEFAULT_RELAY)?,
+            endpoint: match endpoint {
+                Some(endpoint) => endpoint,
+                None => SessionEndpoint::Relay(RelayEndpoint::local(DEFAULT_RELAY)?),
             },
             audit_path,
             viewer,

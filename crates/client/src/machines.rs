@@ -3,7 +3,7 @@ use std::future::Future;
 use std::io::{self, ErrorKind};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use agentdesk_session::{Channel, Invitation, Packet, RelayEndpoint, RelaySocket};
+use agentdesk_session::{Channel, Invitation, Packet, SessionEndpoint};
 use proto::{ErrorCode, Frame, ToolResult};
 use serde_json::json;
 use tokio::sync::{Mutex, mpsc, oneshot};
@@ -11,11 +11,12 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 const CONNECT_TTL: Duration = Duration::from_secs(75);
 const CALL_TTL: Duration = Duration::from_secs(10);
 
-pub async fn connect_channel(relay: &RelayEndpoint, invite: Invitation) -> io::Result<Channel> {
+pub async fn connect_channel(
+    endpoint: &SessionEndpoint,
+    invite: Invitation,
+) -> io::Result<Channel> {
     tokio::time::timeout(CONNECT_TTL, async {
-        let mut relay = RelaySocket::client_at(relay, &invite).await?;
-        relay.wait_for_peer().await?;
-        let mut channel = relay.authenticate(&invite, true).await?;
+        let mut channel = endpoint.connect(&invite).await?;
         drop(invite);
         match channel.receive().await? {
             Packet::Accepted => Ok(channel),

@@ -2,7 +2,9 @@ use std::future::Future;
 use std::io::{self, ErrorKind};
 use std::time::Duration;
 
-use agentdesk_session::{Channel, Packet, RelayEndpoint, RelaySocket};
+use agentdesk_session::{
+    Channel, DirectListener, Packet, RelayEndpoint, RelaySocket, SessionEndpoint,
+};
 use chainlog::{ActionLog, digest};
 use proto::{ErrorCode, Frame, ToolResult};
 use serde_json::json;
@@ -81,6 +83,27 @@ pub async fn serve_with_window(
 
 pub async fn serve_controlled(
     relay: &RelayEndpoint,
+    log: ActionLog,
+    selected_window: Option<WindowShare>,
+    publish_invitation: impl FnOnce(&str) -> io::Result<()>,
+    operator_decision: impl Future<Output = io::Result<bool>>,
+    operator_revoked: impl Future<Output = ()>,
+    emergency_stop: impl Future<Output = ()>,
+) -> io::Result<()> {
+    serve_endpoint(
+        &SessionEndpoint::Relay(relay.clone()),
+        log,
+        selected_window,
+        publish_invitation,
+        operator_decision,
+        operator_revoked,
+        emergency_stop,
+    )
+    .await
+}
+
+pub async fn serve_endpoint(
+    endpoint: &SessionEndpoint,
     mut log: ActionLog,
     selected_window: Option<WindowShare>,
     publish_invitation: impl FnOnce(&str) -> io::Result<()>,
@@ -89,23 +112,27 @@ pub async fn serve_controlled(
     emergency_stop: impl Future<Output = ()>,
 ) -> io::Result<()> {
     tokio::pin!(emergency_stop);
-    let (mut socket, invite) = tokio::select! {
-        biased;
-        () = &mut emergency_stop => return record_end(&mut log, "local_emergency"),
-        result = RelaySocket::issue_at(relay) => result?,
-    };
-    publish_invitation(&invite.code())?;
-    tokio::select! {
-        biased;
-        () = &mut emergency_stop => return record_end(&mut log, "local_emergency"),
-        result = tokio::time::timeout(INVITATION_TTL, socket.wait_for_peer()) => result??,
+    let connect = async {
+        match endpoint {
+            SessionEndpoint::Relay(relay) => {
+                let (mut socket, invite) = RelaySocket::issue_at(relay).await?;
+                publish_invitation(&invite.code())?;
+                tokio::time::timeout(INVITATION_TTL, socket.wait_for_peer()).await??;
+                socket.authenticate(&invite, false).await
+            }
+            SessionEndpoint::Direct(address) => {
+                let listener = DirectListener::bind(*address).await?;
+                let invite = listener.issue_invitation()?;
+                publish_invitation(&invite.code())?;
+                tokio::time::timeout(INVITATION_TTL, listener.accept(&invite)).await?
+            }
+        }
     };
     let mut channel = tokio::select! {
         biased;
         () = &mut emergency_stop => return record_end(&mut log, "local_emergency"),
-        result = socket.authenticate(&invite, false) => result?,
+        result = connect => result?,
     };
-    drop(invite);
 
     let scope = match &selected_window {
         Some(share) if share.preview => "probe_tree_and_selected_window_preview",

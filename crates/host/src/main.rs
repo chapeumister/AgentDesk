@@ -3,7 +3,7 @@
 use std::process::ExitCode;
 
 #[cfg(windows)]
-use agentdesk_session::RelayEndpoint;
+use agentdesk_session::{DirectAddress, RelayEndpoint, SessionEndpoint};
 #[cfg(windows)]
 use std::{
     io::{self, IsTerminal, Write},
@@ -13,7 +13,7 @@ use std::{
 
 #[cfg(windows)]
 fn main() -> ExitCode {
-    const USAGE: &str = "Usage: agentdesk-host --probe [--audit-log <path>]\n       agentdesk-host --verify-log <path>\n       agentdesk-host --serve-local [relay-url] --audit-log <path>\n       agentdesk-host --serve-remote <wss-url> --audit-log <path>\n       agentdesk-host --windows\n       agentdesk-host --serve-window-local --window <id> --audit-log <path>\n       agentdesk-host --serve-window-preview-local --window <id> --audit-log <path>\n       agentdesk-host --panic";
+    const USAGE: &str = "Usage: agentdesk-host --probe [--audit-log <path>]\n       agentdesk-host --verify-log <path>\n       agentdesk-host --serve-local [relay-url] --audit-log <path>\n       agentdesk-host --serve-remote <wss-url> --audit-log <path>\n       agentdesk-host --serve-direct <ip:port> --audit-log <path>\n       agentdesk-host --windows\n       agentdesk-host --serve-window-local --window <id> --audit-log <path>\n       agentdesk-host --serve-window-preview-local --window <id> --audit-log <path>\n       agentdesk-host --panic";
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let result = match args.as_slice() {
         [option] if option == "--help" || option == "-h" => {
@@ -41,13 +41,19 @@ fn main() -> ExitCode {
         }
         [option, relay, flag, path] if option == "--serve-remote" && flag == "--audit-log" => {
             match relay.to_str() {
-                Some(relay) => RelayEndpoint::remote(relay)
-                    .and_then(|endpoint| serve_session(&endpoint, Path::new(path), None)),
+                Some(relay) => RelayEndpoint::remote(relay).and_then(|relay| {
+                    serve_session(&SessionEndpoint::Relay(relay), Path::new(path), None)
+                }),
                 None => Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "remote relay must be a wss origin",
                 )),
             }
+        }
+        [option, address, flag, path] if option == "--serve-direct" && flag == "--audit-log" => {
+            DirectAddress::parse(&address.to_string_lossy()).and_then(|address| {
+                serve_session(&SessionEndpoint::Direct(address), Path::new(path), None)
+            })
         }
         [option, window_flag, id, audit_flag, path]
             if (option == "--serve-window-local" || option == "--serve-window-preview-local")
@@ -81,7 +87,7 @@ fn main() -> ExitCode {
 #[cfg(windows)]
 fn serve_local(relay: &str, log_path: &Path) -> io::Result<()> {
     let relay = RelayEndpoint::local(relay)?;
-    serve_session(&relay, log_path, None)
+    serve_session(&SessionEndpoint::Relay(relay), log_path, None)
 }
 
 #[cfg(windows)]
@@ -110,12 +116,16 @@ fn serve_selected_window(id: &std::ffi::OsStr, log_path: &Path, preview: bool) -
             )
         })?;
     let relay = RelayEndpoint::local(agentdesk_session::DEFAULT_RELAY)?;
-    serve_session(&relay, log_path, Some((window as isize, preview)))
+    serve_session(
+        &SessionEndpoint::Relay(relay),
+        log_path,
+        Some((window as isize, preview)),
+    )
 }
 
 #[cfg(windows)]
 fn serve_session(
-    relay: &RelayEndpoint,
+    endpoint: &SessionEndpoint,
     log_path: &Path,
     window: Option<(isize, bool)>,
 ) -> io::Result<()> {
@@ -152,8 +162,8 @@ fn serve_session(
         let _ = watcher_event.wait();
         let _ = notifier.send(());
     })?;
-    let result = runtime.block_on(host::session::serve_controlled(
-        relay,
+    let result = runtime.block_on(host::session::serve_endpoint(
+        endpoint,
         log,
         selected_window,
         |code| {
