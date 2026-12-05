@@ -15,7 +15,8 @@ $unpacked = Join-Path $stage 'unpacked'
 $installed = Join-Path $stage 'installed'
 $null = New-Item -ItemType Directory -Path $unpacked
 $files = @(
-    'agentdesk-host.exe', 'agentdesk-client.exe', 'LICENSE', 'NOTICE', 'README.md',
+    'AgentDesk.exe', 'agentdesk-host.exe', 'agentdesk-client.exe', 'agentdesk-relay.txt',
+    'LICENSE', 'NOTICE', 'README.md',
     'Install-AgentDesk.ps1', 'Uninstall-AgentDesk.ps1', 'BUILD.json', 'SHA256SUMS'
 )
 $ownedStageFiles = @('host-test.jsonl', 'client-test.jsonl')
@@ -47,6 +48,7 @@ try {
 
     # Execute only this checkout's release binaries and installer scripts.
     $trusted = [ordered]@{
+        'AgentDesk.exe' = Join-Path $root 'target/release/agentdesk-app.exe'
         'agentdesk-host.exe' = Join-Path $root 'target/release/agentdesk-host.exe'
         'agentdesk-client.exe' = Join-Path $root 'target/release/agentdesk-client.exe'
         'Install-AgentDesk.ps1' = Join-Path $root 'scripts/install-windows.ps1'

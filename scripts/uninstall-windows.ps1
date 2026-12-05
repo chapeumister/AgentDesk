@@ -12,7 +12,8 @@ if ($installation.product -cne 'AgentDesk' -or $installation.destination -ine $d
 
 if ($PSCmdlet.ShouldProcess($directory, 'Remove installed AgentDesk files')) {
     $files = @(
-        'agentdesk-host.exe', 'agentdesk-client.exe', 'LICENSE', 'NOTICE', 'README.md',
+        'AgentDesk.exe', 'agentdesk-host.exe', 'agentdesk-client.exe', 'agentdesk-relay.txt',
+        'LICENSE', 'NOTICE', 'README.md',
         'Install-AgentDesk.ps1', 'Uninstall-AgentDesk.ps1', 'BUILD.json', 'SHA256SUMS',
         '.agentdesk-install.json'
     )

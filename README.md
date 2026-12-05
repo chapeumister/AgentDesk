@@ -70,9 +70,13 @@ Adicione `--viewer` à configuração do cliente MCP e abra o endereço que o cl
 
 Os instaladores e arquivos de código-fonte de cada versão estão na [página de lançamentos do AgentDesk](https://github.com/chapeumister/AgentDesk/releases).
 
+No computador que vai receber o suporte, extraia o ZIP, dê dois cliques em `AgentDesk.exe` e escolha **Gerar convite**. Copie o convite para o operador e, quando aparecer o pedido no navegador, clique em **Permitir diagnóstico** para iniciar. Clique em **Encerrar sessão** para revogar o acesso. O painel é local e o diagnóstico exige seu aceite a cada sessão.
+
+O pacote padrão funciona na mesma rede. Um pacote configurado com `-RelayUrl wss://seu-relay.example` também oferece conexão pela internet. Mantenha `agentdesk-relay.txt` na mesma pasta do aplicativo. O operador se conecta com `agentdesk-client.exe`, usando `--direct` para o endereço local ou `--remote-relay` para o endereço WSS que consta no convite.
+
 Gere o pacote da versão compilada com `pwsh -NoProfile -File scripts/package-windows.ps1 -OutputZip .\AgentDesk-Windows.zip`. O ZIP inclui os executáveis de release, a licença, os scripts de instalação e remoção, os hashes SHA-256 e o registro de assinatura dos executáveis em `BUILD.json`.
 
-Descompacte o ZIP e execute `Install-AgentDesk.ps1` com PowerShell 7. O instalador confere os hashes e coloca o AgentDesk na pasta de programas do usuário. Use `Uninstall-AgentDesk.ps1` dentro da pasta instalada para remover os arquivos do produto.
+Para instalar na pasta de programas do usuário, execute o script opcional `Install-AgentDesk.ps1` com PowerShell 7. O instalador confere os hashes. Use `Uninstall-AgentDesk.ps1` dentro da pasta instalada para remover os arquivos do produto.
 
 ## Testes
 

@@ -1,10 +1,19 @@
 #Requires -Version 7.0
 param(
     [Parameter(Mandatory)]
-    [string] $OutputZip
+    [string] $OutputZip,
+    [string] $RelayUrl = ''
 )
 
 $ErrorActionPreference = 'Stop'
+if ($RelayUrl) {
+    [uri] $relay = $null
+    if (-not [uri]::TryCreate($RelayUrl, [UriKind]::Absolute, [ref] $relay) -or
+        $relay.Scheme -ne 'wss' -or -not $relay.Host -or $relay.AbsolutePath -ne '/' -or
+        $relay.UserInfo -or $relay.Query -or $relay.Fragment) {
+        throw 'Provide a WSS relay origin with no credentials, path, query, or fragment.'
+    }
+}
 . (Join-Path $PSScriptRoot 'dependency-notices.ps1')
 $root = Split-Path -Parent $PSScriptRoot
 $output = [IO.Path]::GetFullPath($OutputZip)
@@ -34,6 +43,7 @@ try {
 }
 
 $files = [ordered]@{
+    'AgentDesk.exe' = Join-Path $root 'target/release/agentdesk-app.exe'
     'agentdesk-host.exe' = Join-Path $root 'target/release/agentdesk-host.exe'
     'agentdesk-client.exe' = Join-Path $root 'target/release/agentdesk-client.exe'
     'LICENSE' = Join-Path $root 'LICENSE'
@@ -42,7 +52,7 @@ $files = [ordered]@{
     'Uninstall-AgentDesk.ps1' = Join-Path $root 'scripts/uninstall-windows.ps1'
 }
 $signatures = [ordered]@{}
-foreach ($name in @('agentdesk-host.exe', 'agentdesk-client.exe')) {
+foreach ($name in @('AgentDesk.exe', 'agentdesk-host.exe', 'agentdesk-client.exe')) {
     $signatures[$name] = (Get-AuthenticodeSignature -LiteralPath $files[$name]).Status.ToString()
 }
 $build = [ordered]@{
@@ -81,10 +91,13 @@ try {
             $noticeBytes = $utf8.GetBytes($notice)
             Add-ZipEntry $archive 'NOTICE' $noticeBytes
             $noticeHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($noticeBytes)).ToLowerInvariant()
+            $relayBytes = $utf8.GetBytes($RelayUrl + "`n")
+            Add-ZipEntry $archive 'agentdesk-relay.txt' $relayBytes
+            $relayHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($relayBytes)).ToLowerInvariant()
             $buildBytes = $utf8.GetBytes(($build | ConvertTo-Json -Depth 4) + "`n")
             Add-ZipEntry $archive 'BUILD.json' $buildBytes
             $buildHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($buildBytes)).ToLowerInvariant()
-            $manifest = (@($hashes) + "$noticeHash  NOTICE" + "$buildHash  BUILD.json") -join "`n"
+            $manifest = (@($hashes) + "$noticeHash  NOTICE" + "$relayHash  agentdesk-relay.txt" + "$buildHash  BUILD.json") -join "`n"
             Add-ZipEntry $archive 'SHA256SUMS' ($utf8.GetBytes($manifest + "`n"))
         } finally {
             $archive.Dispose()

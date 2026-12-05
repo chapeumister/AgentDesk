@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentDesk | Receber suporte</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="panel" aria-labelledby="title">
+    <header class="brand">
+      <span class="mark" aria-hidden="true">A</span>
+      <span>AgentDesk</span>
+      <span class="indicator" id="indicator">Abrindo</span>
+    </header>
+
+    <div class="body">
+      <div aria-live="polite" aria-atomic="true">
+        <h1 id="title">Receber suporte</h1>
+        <p id="description">Abrindo o painel neste computador.</p>
+      </div>
+
+      <div id="modes" hidden>
+        <label for="mode">Onde está quem vai ajudar?</label>
+        <select id="mode">
+          <option value="internet">Em outra rede</option>
+          <option value="local">Na mesma rede</option>
+        </select>
+      </div>
+
+      <div id="sharing" hidden>
+        <label for="invite">Convite de uso único</label>
+        <textarea id="invite" readonly spellcheck="false" rows="3"></textarea>
+        <p id="copy-status" role="status"></p>
+      </div>
+
+      <p id="error" class="error" role="alert" hidden></p>
+
+      <div class="actions">
+        <button id="start" type="button" hidden>Gerar convite</button>
+        <button id="copy" type="button" hidden>Copiar convite</button>
+        <button id="approve" type="button" hidden>Permitir diagnóstico</button>
+        <button id="decline" class="secondary" type="button" hidden>Recusar</button>
+        <button id="stop" class="secondary stop" type="button" hidden>Cancelar convite</button>
+      </div>
+    </div>
+    <footer>O acesso ao diagnóstico depende da sua aprovação.</footer>
+  </main>
+</body>
+</html>

@@ -759,11 +759,15 @@ name = "host"
 version = "0.1.0"
 dependencies = [
  "agentdesk-session",
+ "axum",
  "base64",
  "chainlog",
+ "getrandom 0.3.4",
  "jpeg-encoder",
  "proto",
+ "serde",
  "serde_json",
+ "subtle",
  "tokio",
  "win",
 ]
