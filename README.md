@@ -4,7 +4,7 @@ AgentDesk é um projeto AGPL-3.0 para assistência por agentes de IA em computad
 
 ## Diagnóstico local
 
-Execute o comando na raiz do projeto, em Windows com a toolchain Rust MSVC. Para compilar o cliente MCP, use Rust 1.88 ou superior.
+Execute o comando na raiz do projeto, em Windows com Rust MSVC 1.88 ou superior.
 
 ```powershell
 cargo run --locked -p host -- --probe
