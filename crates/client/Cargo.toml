@@ -1,0 +1,28 @@
+[package]
+name = "agentdesk-client"
+description = "AgentDesk MCP client for attended diagnostic sessions"
+edition.workspace = true
+license.workspace = true
+rust-version = "1.88"
+version.workspace = true
+
+[dependencies]
+agentdesk-session = { path = "../session" }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+base64.workspace = true
+chainlog = { path = "../chainlog" }
+getrandom = "0.3"
+proto = { path = "../proto" }
+rmcp = { version = "3", default-features = false, features = ["macros", "server", "transport-io"] }
+serde.workspace = true
+serde_json.workspace = true
+subtle = "2"
+tokio = { workspace = true, features = ["net", "time"] }
+zeroize = "1"
+
+[dev-dependencies]
+jpeg-encoder = "0.6"
+tokio = { workspace = true, features = ["io-util", "process", "time"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+host = { path = "../host" }

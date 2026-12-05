@@ -1,0 +1,40 @@
+name = "agentdesk-relay"
+main = "src/index.ts"
+compatibility_date = "2026-03-01"
+workers_dev = false
+
+[dev]
+ip = "127.0.0.1"
+port = 8787
+
+[[durable_objects.bindings]]
+name = "ALLOCATOR"
+class_name = "AllocatorDO"
+
+[[durable_objects.bindings]]
+name = "SESSIONS"
+class_name = "SessionDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AllocatorDO", "SessionDO"]
+
+[env.pilot]
+name = "agentdesk-relay-pilot"
+workers_dev = true
+preview_urls = false
+
+[env.pilot.vars]
+REMOTE_ONLY = "true"
+
+[[env.pilot.durable_objects.bindings]]
+name = "ALLOCATOR"
+class_name = "AllocatorDO"
+
+[[env.pilot.durable_objects.bindings]]
+name = "SESSIONS"
+class_name = "SessionDO"
+
+[[env.pilot.migrations]]
+tag = "v1"
+new_sqlite_classes = ["AllocatorDO", "SessionDO"]

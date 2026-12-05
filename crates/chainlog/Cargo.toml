@@ -1,0 +1,12 @@
+[package]
+name = "chainlog"
+description = "AgentDesk write-ahead action log"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2 = "0.10"

@@ -1,0 +1,23 @@
+[package]
+name = "host"
+description = "agentdesk host: runs layer-1 tools for a remote agent"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "agentdesk-host"
+path = "src/main.rs"
+
+[dependencies]
+agentdesk-session = { path = "../session" }
+proto = { path = "../proto" }
+serde_json.workspace = true
+base64.workspace = true
+chainlog = { path = "../chainlog" }
+jpeg-encoder = "0.6"
+tokio = { workspace = true, features = ["time"] }
+
+[target.'cfg(windows)'.dependencies]
+win = { path = "../win" }

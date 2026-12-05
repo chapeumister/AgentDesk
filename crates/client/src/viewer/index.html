@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AgentDesk · Sessões</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <p class="brand">AgentDesk</p>
+      <p id="connection" role="status">Abrindo visualizador local</p>
+    </header>
+    <main>
+      <section class="selected" aria-labelledby="machine-title">
+        <div>
+          <h1 id="machine-title">Sessões</h1>
+          <p id="machine-state">Aguardando o cliente local</p>
+        </div>
+        <nav id="machines" aria-label="Selecionar sessão"></nav>
+      </section>
+      <div class="activity">
+        <section aria-labelledby="activity-title">
+          <h2 id="activity-title">Atividade recente</h2>
+          <p class="empty" id="event-empty">As ações aparecem aqui depois do aceite no host.</p>
+          <ol id="events"></ol>
+        </section>
+        <section class="readout" aria-labelledby="diagnostic-title">
+          <h2 id="diagnostic-title">Último diagnóstico</h2>
+          <p id="diagnostic-empty" class="empty">Aguardando uma consulta de diagnóstico.</p>
+          <pre id="diagnostic" tabindex="0" hidden></pre>
+          <figure id="window-preview" hidden>
+            <figcaption>Última prévia autorizada</figcaption>
+            <img id="preview-image" alt="Prévia da área interna da janela selecionada">
+          </figure>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
