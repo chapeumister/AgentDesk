@@ -54,11 +54,9 @@ impl Drop for KeepAwake {
     fn drop(&mut self) {
         let mut s = state();
         s.count -= 1;
-        if s.count == 0 {
-            if let Some((tx, h)) = s.worker.take() {
-                let _ = tx.send(()); // worker also exits if the receiver sees a disconnect
-                let _ = h.join();
-            }
+        if s.count == 0 && let Some((tx, h)) = s.worker.take() {
+            let _ = tx.send(()); // worker also exits if the receiver sees a disconnect
+            let _ = h.join();
         }
     }
 }

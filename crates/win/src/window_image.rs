@@ -83,7 +83,8 @@ pub(crate) fn copy_client(window: HWND) -> io::Result<Pixels> {
     }
     // SAFETY: GdiFlush completed and the backing surface is still alive.
     let bytes = unsafe { std::slice::from_raw_parts(surface.bits.as_ptr(), pixels) };
-    if bytes.chunks_exact(4).all(|pixel| pixel[..3] == bytes[..3]) {
+    let (pixels, _) = bytes.as_chunks::<4>();
+    if pixels.iter().all(|pixel| pixel[..3] == bytes[..3]) {
         return Err(io::Error::other(
             "the selected window returned a blank preview",
         ));
