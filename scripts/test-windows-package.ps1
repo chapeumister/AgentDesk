@@ -15,7 +15,7 @@ $unpacked = Join-Path $stage 'unpacked'
 $installed = Join-Path $stage 'installed'
 $null = New-Item -ItemType Directory -Path $unpacked
 $files = @(
-    'agentdesk-host.exe', 'agentdesk-client.exe', 'LICENSE', 'README.md',
+    'agentdesk-host.exe', 'agentdesk-client.exe', 'LICENSE', 'NOTICE', 'README.md',
     'Install-AgentDesk.ps1', 'Uninstall-AgentDesk.ps1', 'BUILD.json', 'SHA256SUMS'
 )
 $ownedStageFiles = @('host-test.jsonl', 'client-test.jsonl')
@@ -59,6 +59,10 @@ try {
     }
 
     & (Join-Path $unpacked 'Install-AgentDesk.ps1') -Destination $installed | Out-Null
+    $notice = Get-Content -LiteralPath (Join-Path $installed 'NOTICE') -Raw
+    if ($notice -notmatch 'work of the Independent JPEG Group' -or $notice -notmatch 'webpki-roots.+CDLA-Permissive-2\.0') {
+        throw 'The installed dependency notices are incomplete.'
+    }
     foreach ($name in $files) {
         if (-not (Test-Path -LiteralPath (Join-Path $installed $name) -PathType Leaf)) {
             throw "$name is missing after installation."

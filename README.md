@@ -62,7 +62,7 @@ Adicione `--viewer` à configuração do cliente MCP e abra o endereço que o cl
 
 ## Pacote Windows
 
-Os instaladores e arquivos de código-fonte de cada versão estão na [página de lançamentos do AgentDesk](https://github.com/chapeumister/agentdesk-publico/releases).
+Os instaladores e arquivos de código-fonte de cada versão estão na [página de lançamentos do AgentDesk](https://github.com/chapeumister/AgentDesk/releases).
 
 Gere o pacote da versão compilada com `pwsh -NoProfile -File scripts/package-windows.ps1 -OutputZip .\AgentDesk-Windows.zip`. O ZIP inclui os executáveis de release, a licença, os scripts de instalação e remoção, os hashes SHA-256 e o registro de assinatura dos executáveis em `BUILD.json`.
 

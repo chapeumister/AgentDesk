@@ -5,6 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'dependency-notices.ps1')
 $root = Split-Path -Parent $PSScriptRoot
 $output = [IO.Path]::GetFullPath($OutputZip)
 $directory = [IO.Path]::GetDirectoryName($output)
@@ -23,6 +24,7 @@ Push-Location $root
 try {
     & $cargoPath build --release --locked -p host -p agentdesk-client
     if ($LASTEXITCODE -ne 0) { throw "Release build failed with exit code $LASTEXITCODE." }
+    $notice = Get-DependencyNotices $cargoPath $root
     $source = (git rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Could not identify the source commit.' }
     $modified = @(git status --porcelain --untracked-files=normal)
@@ -76,10 +78,13 @@ try {
                 $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
                 "$hash  $($file.Key)"
             }
+            $noticeBytes = $utf8.GetBytes($notice)
+            Add-ZipEntry $archive 'NOTICE' $noticeBytes
+            $noticeHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($noticeBytes)).ToLowerInvariant()
             $buildBytes = $utf8.GetBytes(($build | ConvertTo-Json -Depth 4) + "`n")
             Add-ZipEntry $archive 'BUILD.json' $buildBytes
             $buildHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($buildBytes)).ToLowerInvariant()
-            $manifest = (@($hashes) + "$buildHash  BUILD.json") -join "`n"
+            $manifest = (@($hashes) + "$noticeHash  NOTICE" + "$buildHash  BUILD.json") -join "`n"
             Add-ZipEntry $archive 'SHA256SUMS' ($utf8.GetBytes($manifest + "`n"))
         } finally {
             $archive.Dispose()

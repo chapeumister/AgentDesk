@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $expected = @(
-    'agentdesk-host.exe', 'agentdesk-client.exe', 'LICENSE', 'README.md',
+    'agentdesk-host.exe', 'agentdesk-client.exe', 'LICENSE', 'NOTICE', 'README.md',
     'Install-AgentDesk.ps1', 'Uninstall-AgentDesk.ps1', 'BUILD.json'
 )
 $manifest = Join-Path $PSScriptRoot 'SHA256SUMS'
