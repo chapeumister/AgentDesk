@@ -95,14 +95,13 @@ pub fn render(facts: &Facts) -> String {
         let ime = if keyboard.ime { " ime" } else { "" };
         line(format!("keyboard: 0x{:04x}{ime}", keyboard.language_id));
     }
-    if let Some(language) = facts.ui_language {
-        if facts
+    if let Some(language) = facts.ui_language
+        && facts
             .keyboard
             .as_ref()
             .is_none_or(|keyboard| keyboard.language_id != language)
-        {
-            line(format!("ui_language: 0x{language:04x}"));
-        }
+    {
+        line(format!("ui_language: 0x{language:04x}"));
     }
     if facts.decimal_separator == Some(',') {
         line("decimal_separator: comma".into());
@@ -179,13 +178,13 @@ pub fn render(facts: &Facts) -> String {
             line("battery_saver: on".into());
         }
     }
-    if let Some(clock) = facts.clock {
-        if clock.skew_ms.unsigned_abs() >= 2_000 {
-            line(format!(
-                "clock: skew {} ms, rtt {} ms",
-                clock.skew_ms, clock.rtt_ms
-            ));
-        }
+    if let Some(clock) = facts.clock
+        && clock.skew_ms.unsigned_abs() >= 2_000
+    {
+        line(format!(
+            "clock: skew {} ms, rtt {} ms",
+            clock.skew_ms, clock.rtt_ms
+        ));
     }
     card
 }
