@@ -128,6 +128,8 @@ enum Phase {
     Active,
     Ending,
     Finished,
+    RelayUnavailable,
+    InvitationExpired,
     Failed,
 }
 
@@ -370,10 +372,21 @@ async fn start(State(app): State<Arc<App>>, Json(request): Json<Start>) -> Statu
         .await;
         let mut panel = app.panel();
         if panel.view.id == id {
-            panel.view.phase = if result.is_ok() {
-                Phase::Finished
-            } else {
-                Phase::Failed
+            panel.view.phase = match result {
+                Ok(()) => Phase::Finished,
+                Err(_)
+                    if panel.view.phase == Phase::Starting
+                        && matches!(request.mode, Mode::Internet) =>
+                {
+                    Phase::RelayUnavailable
+                }
+                Err(error)
+                    if panel.view.phase == Phase::Waiting
+                        && error.kind() == io::ErrorKind::TimedOut =>
+                {
+                    Phase::InvitationExpired
+                }
+                Err(_) => Phase::Failed,
             };
             panel.view.invite = None;
             panel.view.endpoint = None;

@@ -20,6 +20,8 @@ const phases = {
   active: ["Diagnóstico em andamento", "Mantenha esta janela aberta. Você pode encerrar a sessão a qualquer momento.", "Sessão ativa", "stop"],
   ending: ["Encerrando sessão", "Aguarde um instante.", "Encerrando", ""],
   finished: ["Sessão encerrada", "Gere outro convite se precisar de mais ajuda.", "Disponível", "start"],
+  relay_unavailable: ["Serviço de conexão indisponível", "Confira se a internet funciona. Se estiver usando um piloto temporário, confirme com quem vai ajudar se o pacote ainda está válido.", "Desconectado", "start"],
+  invitation_expired: ["O convite expirou", "Gere um novo convite e envie para quem vai ajudar.", "Disponível", "start"],
   failed: ["Conexão interrompida", "Confira a conexão deste computador e gere um novo convite para tentar outra vez.", "Desconectado", "start"],
   unavailable: ["Painel fechado", "Abra o AgentDesk para continuar.", "Desconectado", ""],
 };
@@ -130,7 +132,7 @@ if (token) {
 
 window.addEventListener("pagehide", () => {
   clearInterval(timer);
-  if (token && current?.id && !["finished", "failed"].includes(current.phase)) {
+  if (token && ["starting", "waiting", "requested", "active", "ending"].includes(current?.phase)) {
     void api("end", { id: current.id }, true).catch(() => {});
   }
 });
